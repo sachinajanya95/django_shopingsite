@@ -1,7 +1,8 @@
 # Django Shopping Site
 
-A small Django shopping application with accounts, products, user carts,
-checkout, and order history.
+A small Django shopping application with accounts, product search and
+categories, product details and inventory, user carts, checkout, and order
+history.
 
 ## Requirements
 
