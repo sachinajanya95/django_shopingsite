@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Cart, Order, OrderItem, Product
+from .models import Cart, Category, Order, OrderItem, Product
 
 
 class AccountAndCartTests(TestCase):
@@ -15,6 +15,7 @@ class AccountAndCartTests(TestCase):
             name='Test product',
             price=100,
             description='Test description',
+            stock=10,
         )
 
     def test_signup_logs_in_new_user(self):
@@ -189,3 +190,97 @@ class AccountAndCartTests(TestCase):
         self.assertEqual(list(response.context['orders']), [order])
         self.assertContains(response, 'Test product')
         self.assertNotContains(response, 'Order total: ₹ 500')
+
+    def test_product_search_and_category_filter(self):
+        category = Category.objects.create(name='Electronics')
+        product = Product.objects.create(
+            name='Wireless headphones',
+            price=200,
+            description='Noise-cancelling audio',
+            category=category,
+            stock=5,
+        )
+        Product.objects.create(
+            name='Desk lamp',
+            price=40,
+            description='Wireless-style light',
+            stock=4,
+        )
+
+        response = self.client.get(
+            reverse('home'),
+            {'q': 'noise', 'category': category.id},
+        )
+
+        self.assertEqual(list(response.context['products']), [product])
+        self.assertContains(response, 'Electronics')
+
+    def test_product_detail_shows_description_category_and_stock(self):
+        category = Category.objects.create(name='Electronics')
+        self.product.category = category
+        self.product.stock = 4
+        self.product.save()
+
+        response = self.client.get(
+            reverse('product_detail', args=[self.product.id]),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Test description')
+        self.assertContains(response, 'Electronics')
+        self.assertContains(response, '4 in stock')
+
+    def test_checkout_decreases_stock(self):
+        Cart.objects.create(user=self.user, product=self.product, quantity=3)
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse('checkout'))
+
+        self.assertRedirects(response, reverse('order_history'))
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 7)
+
+    def test_checkout_is_blocked_when_cart_exceeds_available_stock(self):
+        self.product.stock = 1
+        self.product.save(update_fields=['stock'])
+        Cart.objects.create(user=self.user, product=self.product, quantity=2)
+        self.client.force_login(self.user)
+
+        get_response = self.client.get(reverse('checkout'), follow=True)
+        post_response = self.client.post(reverse('checkout'), follow=True)
+
+        self.product.refresh_from_db()
+        self.assertEqual(get_response.redirect_chain[-1][0], reverse('cart'))
+        self.assertContains(post_response, 'Not enough stock')
+        self.assertFalse(Order.objects.filter(user=self.user).exists())
+        self.assertEqual(self.product.stock, 1)
+        self.assertTrue(Cart.objects.filter(user=self.user).exists())
+
+    def test_add_to_cart_rejects_out_of_stock_product(self):
+        self.product.stock = 0
+        self.product.save(update_fields=['stock'])
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse('add_to_cart', args=[self.product.id]),
+            follow=True,
+        )
+
+        self.assertContains(response, 'is out of stock')
+        self.assertFalse(Cart.objects.filter(user=self.user).exists())
+
+    def test_cart_quantity_cannot_be_updated_above_available_stock(self):
+        self.product.stock = 3
+        self.product.save(update_fields=['stock'])
+        item = Cart.objects.create(user=self.user, product=self.product, quantity=2)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse('update_cart_item', args=[item.id]),
+            {'quantity': '4'},
+            follow=True,
+        )
+
+        item.refresh_from_db()
+        self.assertEqual(item.quantity, 2)
+        self.assertContains(response, 'Only 3 Test product available')

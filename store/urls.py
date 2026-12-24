@@ -5,12 +5,14 @@ from .views import (
     checkout,
     home,
     order_history,
+    product_detail,
     remove_from_cart,
     update_cart_item,
 )
 
 urlpatterns = [
     path('', home, name='home'),
+    path('products/<int:product_id>/', product_detail, name='product_detail'),
     path('add/<int:product_id>/', add_to_cart, name='add_to_cart'),
     path('cart/', cart, name='cart'),
     path('cart/<int:item_id>/update/', update_cart_item, name='update_cart_item'),
