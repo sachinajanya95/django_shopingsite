@@ -82,6 +82,10 @@ TEMPLATES = [
 WSGI_APPLICATION = 'shop_project.wsgi.application'
 import dj_database_url
 
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'home'
+LOGOUT_REDIRECT_URL = 'home'
+
 DATABASES = {
     'default': dj_database_url.config(
         default=os.environ.get('DATABASE_URL', 'sqlite:///db.sqlite3'),
