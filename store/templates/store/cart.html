@@ -10,11 +10,12 @@
     <h2>Your Cart</h2>
     {% if messages %}
         {% for message in messages %}
-            <div class="alert alert-danger" role="alert">{{ message }}</div>
+            <div class="alert alert-{{ message.tags }}" role="alert">{{ message }}</div>
         {% endfor %}
     {% endif %}
     <div class="mb-3">
         <a href="{% url 'home' %}" class="btn btn-outline-primary">Continue shopping</a>
+        <a href="{% url 'order_history' %}" class="btn btn-outline-secondary">Order history</a>
     </div>
 
     {% if items %}
@@ -55,6 +56,7 @@
     </table>
 
     <h3>Total: ₹ {{ total }}</h3>
+    <a href="{% url 'checkout' %}" class="btn btn-success">Checkout</a>
     {% else %}
     <p>Your cart is empty.</p>
     {% endif %}

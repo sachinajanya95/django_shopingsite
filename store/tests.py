@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Cart, Product
+from .models import Cart, Order, OrderItem, Product
 
 
 class AccountAndCartTests(TestCase):
@@ -126,3 +126,66 @@ class AccountAndCartTests(TestCase):
         self.assertEqual(remove_response.status_code, 404)
         item.refresh_from_db()
         self.assertEqual(item.quantity, 2)
+
+    def test_checkout_creates_order_items_and_clears_only_current_cart(self):
+        other_user = User.objects.create_user(
+            username='other-shopper',
+            password='test-password-123',
+        )
+        Cart.objects.create(user=self.user, product=self.product, quantity=2)
+        Cart.objects.create(user=other_user, product=self.product, quantity=3)
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse('checkout'), follow=True)
+
+        self.assertRedirects(response, reverse('order_history'))
+        order = Order.objects.get(user=self.user)
+        order_item = OrderItem.objects.get(order=order)
+        self.assertEqual(order.total_amount, 200)
+        self.assertEqual(order_item.product_name, self.product.name)
+        self.assertEqual(order_item.quantity, 2)
+        self.assertEqual(order_item.unit_price, 100)
+        self.assertFalse(Cart.objects.filter(user=self.user).exists())
+        self.assertTrue(Cart.objects.filter(user=other_user).exists())
+        self.assertContains(response, 'Your order has been placed.')
+
+    def test_checkout_get_reviews_cart_without_creating_order(self):
+        Cart.objects.create(user=self.user, product=self.product, quantity=2)
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('checkout'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['total'], 200)
+        self.assertFalse(Order.objects.exists())
+
+    def test_empty_cart_cannot_be_checked_out(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse('checkout'), follow=True)
+
+        self.assertRedirects(response, reverse('cart'))
+        self.assertFalse(Order.objects.exists())
+        self.assertContains(response, 'Your cart is empty.')
+
+    def test_order_history_only_shows_signed_in_users_orders(self):
+        order = Order.objects.create(user=self.user, total_amount=100)
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=1,
+            unit_price=100,
+        )
+        other_user = User.objects.create_user(
+            username='other-shopper',
+            password='test-password-123',
+        )
+        Order.objects.create(user=other_user, total_amount=500)
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('order_history'))
+
+        self.assertEqual(list(response.context['orders']), [order])
+        self.assertContains(response, 'Test product')
+        self.assertNotContains(response, 'Order total: ₹ 500')
