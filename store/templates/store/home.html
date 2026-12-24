@@ -82,6 +82,16 @@
             <a href="/cart/" class="btn btn-warning">
                 <i class="bi bi-cart-fill"></i> Cart
             </a>
+            {% if user.is_authenticated %}
+                <span class="text-white ms-2">{{ user.username }}</span>
+                <form action="{% url 'logout' %}" method="post" class="d-inline ms-2">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-light">Logout</button>
+                </form>
+            {% else %}
+                <a href="{% url 'login' %}" class="btn btn-light ms-2">Login</a>
+                <a href="{% url 'signup' %}" class="btn btn-light ms-2">Sign up</a>
+            {% endif %}
         </div>
     </div>
 </nav>
