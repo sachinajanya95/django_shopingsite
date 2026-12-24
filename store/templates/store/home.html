@@ -84,6 +84,7 @@
             </a>
             {% if user.is_authenticated %}
                 <span class="text-white ms-2">{{ user.username }}</span>
+                <a href="{% url 'order_history' %}" class="btn btn-light ms-2">Orders</a>
                 <form action="{% url 'logout' %}" method="post" class="d-inline ms-2">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-light">Logout</button>
