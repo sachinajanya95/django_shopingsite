@@ -1,16 +1,33 @@
+from django.contrib import messages
 from django.contrib.auth import login
-from django.contrib.auth.forms import UserCreationForm
 from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from .forms import StyledUserCreationForm
 
 
 def signup(request):
+    if request.user.is_authenticated:
+        return redirect('home')
+
+    next_url = request.POST.get('next') or request.GET.get('next') or ''
     if request.method == 'POST':
-        form = UserCreationForm(request.POST)
+        form = StyledUserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
             login(request, user)
+            messages.success(request, f'Welcome to MyShop, {user.username}! Your account is ready.')
+            if next_url and url_has_allowed_host_and_scheme(
+                url=next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                return redirect(next_url)
             return redirect('home')
     else:
-        form = UserCreationForm()
+        form = StyledUserCreationForm()
 
-    return render(request, 'accounts/signup.html', {'form': form})
+    return render(request, 'accounts/signup.html', {
+        'form': form,
+        'next': next_url,
+    })

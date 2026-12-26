@@ -1,69 +1,160 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Cart</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body>
+{% extends 'store/base.html' %}
+{% load store_tags %}
 
-<div class="container mt-5">
-    <h2>Your Cart</h2>
-    {% if messages %}
-        {% for message in messages %}
-            <div class="alert alert-{{ message.tags }}" role="alert">{{ message }}</div>
-        {% endfor %}
-    {% endif %}
-    <div class="mb-3">
-        <a href="{% url 'home' %}" class="btn btn-outline-primary">Continue shopping</a>
-        <a href="{% url 'order_history' %}" class="btn btn-outline-secondary">Order history</a>
+{% block title %}Your Cart — MyShop{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Your Shopping Cart</h1>
+        <p class="small text-muted mb-0">
+            {% if items %}
+                {{ total_units }} item{{ total_units|pluralize }} ready for checkout
+            {% else %}
+                Review and manage items before checking out
+            {% endif %}
+        </p>
     </div>
-
-    {% if items %}
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Product</th>
-                <th>Price</th>
-                <th>Qty</th>
-                <th>Available</th>
-                <th>Total</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-
-        <tbody>
-            {% for item in items %}
-            <tr>
-                <td>{{ item.product.name }}</td>
-                <td>₹ {{ item.product.price }}</td>
-                <td>
-                    <form action="{% url 'update_cart_item' item.id %}" method="post" class="d-flex gap-2">
-                        {% csrf_token %}
-                        <input type="number" name="quantity" value="{{ item.quantity }}" min="1" required
-                               class="form-control" style="max-width: 90px;" aria-label="Quantity for {{ item.product.name }}">
-                        <button type="submit" class="btn btn-outline-primary">Update</button>
-                    </form>
-                </td>
-                <td>{{ item.product.stock }}</td>
-                <td>₹ {{ item.total_price }}</td>
-                <td>
-                    <form action="{% url 'remove_from_cart' item.id %}" method="post">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-outline-danger">Remove</button>
-                    </form>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
-    <h3>Total: ₹ {{ total }}</h3>
-    <a href="{% url 'checkout' %}" class="btn btn-success">Checkout</a>
-    {% else %}
-    <p>Your cart is empty.</p>
-    {% endif %}
-
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'home' %}" class="btn btn-outline-primary rounded-pill px-3">
+            <i class="bi bi-arrow-left me-1"></i>Continue shopping
+        </a>
+        <a href="{% url 'order_history' %}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="bi bi-box-seam me-1"></i>Order history
+        </a>
+    </div>
 </div>
 
-</body>
-</html>
+{% if items %}
+    {% if has_stock_issues %}
+        <div class="alert alert-danger d-flex align-items-center gap-2 rounded-3 mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+            <span>Some items exceed available stock. Please update their quantities before proceeding to checkout.</span>
+        </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="surface-card overflow-hidden">
+                <div class="d-flex align-items-center justify-content-between px-4 py-3 border-bottom bg-light-subtle">
+                    <span class="fw-bold small text-uppercase text-muted">Cart Items ({{ items|length }})</span>
+                    <form action="{% url 'clear_cart' %}" method="post" data-confirm="Remove all items from your cart?">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-link btn-sm text-danger text-decoration-none p-0 fw-semibold">
+                            <i class="bi bi-trash3 me-1"></i>Clear cart
+                        </button>
+                    </form>
+                </div>
+
+                <div class="divide-y">
+                    {% for item in items %}
+                        <div class="p-3 p-md-4 {% if not forloop.last %}border-bottom{% endif %} {% if item.quantity > item.product.stock %}bg-danger-subtle bg-opacity-25{% endif %}">
+                            <div class="d-flex flex-column flex-md-row gap-3 align-items-md-center">
+                                <a href="{% url 'product_detail' item.product.id %}" class="cart-thumb text-decoration-none">
+                                    {% if item.product.image %}
+                                        <img src="{{ item.product.image.url }}" alt="{{ item.product.name }}">
+                                    {% else %}
+                                        <i class="bi {{ item.product.category.name|default:''|category_icon }} fs-3 text-primary"></i>
+                                    {% endif %}
+                                </a>
+
+                                <div class="flex-grow-1 min-w-0">
+                                    {% if item.product.category %}
+                                        <div class="small text-primary fw-semibold">{{ item.product.category.name }}</div>
+                                    {% endif %}
+                                    <h2 class="h6 fw-bold mb-1 text-truncate">
+                                        <a href="{% url 'product_detail' item.product.id %}" class="text-dark">
+                                            {{ item.product.name }}
+                                        </a>
+                                    </h2>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 small">
+                                        <span class="text-muted text-nowrap">{{ item.product.price|inr }} each</span>
+                                        <span class="text-muted">•</span>
+                                        {% if item.product.stock == 0 %}
+                                            <span class="text-danger fw-semibold">Out of stock</span>
+                                        {% elif item.quantity > item.product.stock %}
+                                            <span class="text-danger fw-semibold">Only {{ item.product.stock }} available</span>
+                                        {% else %}
+                                            <span class="text-success fw-semibold">{{ item.product.stock }} available</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2 gap-md-3 flex-shrink-0">
+                                    <form action="{% url 'update_cart_item' item.id %}" method="post" class="d-flex align-items-center gap-2 flex-nowrap">
+                                        {% csrf_token %}
+                                        <div class="qty-stepper" data-stepper>
+                                            <button type="button" class="qty-stepper-btn" data-step="down" aria-label="Decrease quantity for {{ item.product.name }}">−</button>
+                                            <input type="number" name="quantity" value="{{ item.quantity }}" min="1"
+                                                   {% if item.product.stock > 0 %}max="{{ item.product.stock }}"{% endif %}
+                                                   required aria-label="Quantity for {{ item.product.name }}">
+                                            <button type="button" class="qty-stepper-btn" data-step="up" aria-label="Increase quantity for {{ item.product.name }}">+</button>
+                                        </div>
+                                        <button type="submit" class="btn btn-outline-primary btn-sm px-2 px-xl-3 py-2 fw-semibold">Update</button>
+                                    </form>
+
+                                    <div class="text-sm-end flex-shrink-0" style="min-width: 88px;">
+                                        <div class="fw-bold fs-6 text-nowrap">{{ item.total_price|inr }}</div>
+                                    </div>
+
+                                    <form action="{% url 'remove_from_cart' item.id %}" method="post" class="flex-shrink-0">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-outline-danger btn-sm px-2 py-2"
+                                                title="Remove item" aria-label="Remove {{ item.product.name }}">
+                                            <i class="bi bi-trash3"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="surface-card p-4 summary-card">
+                <h2 class="h5 fw-bold mb-3">Order Summary</h2>
+                <div class="d-flex justify-content-between mb-2 text-secondary">
+                    <span>Subtotal ({{ total_units }} item{{ total_units|pluralize }})</span>
+                    <span class="fw-semibold text-dark">{{ total|inr }}</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2 text-secondary">
+                    <span>Shipping</span>
+                    <span class="text-success fw-semibold">Free</span>
+                </div>
+                <hr>
+                <div class="d-flex justify-content-between align-items-baseline mb-4">
+                    <span class="fw-bold fs-5">Total</span>
+                    <span class="fw-bold fs-4 text-dark">{{ total|inr }}</span>
+                </div>
+
+                {% if has_stock_issues %}
+                    <button type="button" class="btn btn-secondary w-100 py-2 fw-bold" disabled>
+                        Adjust quantities to checkout
+                    </button>
+                {% else %}
+                    <a href="{% url 'checkout' %}" class="btn btn-brand w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2">
+                        <i class="bi bi-lock-fill"></i> Proceed to Checkout
+                    </a>
+                {% endif %}
+
+                <div class="mt-3 pt-3 border-top small text-muted d-flex flex-column gap-2">
+                    <div><i class="bi bi-shield-check text-success me-2"></i>100% secure checkout</div>
+                    <div><i class="bi bi-truck text-primary me-2"></i>Free express shipping on all orders</div>
+                    <div><i class="bi bi-cash-coin text-warning me-2"></i>COD, UPI, and Cards accepted</div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="empty-state">
+        <div class="empty-state-icon"><i class="bi bi-cart-x"></i></div>
+        <h2 class="h5 fw-bold mb-2">Your cart is empty.</h2>
+        <p class="text-muted mb-4">Looks like you haven't added anything yet. Explore our latest products to find something great.</p>
+        <a href="{% url 'home' %}" class="btn btn-brand rounded-pill px-4 py-2">
+            <i class="bi bi-bag me-1"></i> Start shopping
+        </a>
+    </div>
+{% endif %}
+{% endblock %}

@@ -1,38 +1,172 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Checkout</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body>
-<div class="container mt-5">
-    <h2>Review your order</h2>
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Product</th>
-                <th>Price</th>
-                <th>Qty</th>
-                <th>Total</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in items %}
-            <tr>
-                <td>{{ item.product.name }}</td>
-                <td>₹ {{ item.product.price }}</td>
-                <td>{{ item.quantity }}</td>
-                <td>₹ {{ item.total_price }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    <h3>Order total: ₹ {{ total }}</h3>
-    <form method="post">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-success">Place order</button>
-        <a href="{% url 'cart' %}" class="btn btn-outline-secondary">Back to cart</a>
-    </form>
+{% extends 'store/base.html' %}
+{% load store_tags %}
+
+{% block title %}Checkout — MyShop{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Review &amp; Checkout</h1>
+        <p class="small text-muted mb-0">Enter your delivery details and confirm your order</p>
+    </div>
+
+    <div class="checkout-steps">
+        <span class="checkout-step done">
+            <span class="checkout-step-num"><i class="bi bi-check"></i></span> Cart
+        </span>
+        <i class="bi bi-chevron-right text-muted small"></i>
+        <span class="checkout-step active">
+            <span class="checkout-step-num">2</span> Checkout
+        </span>
+        <i class="bi bi-chevron-right text-muted small"></i>
+        <span class="checkout-step">
+            <span class="checkout-step-num">3</span> Confirmed
+        </span>
+    </div>
 </div>
-</body>
-</html>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <!-- Shipping details -->
+            <div class="surface-card p-4 mb-4">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-geo-alt-fill text-primary fs-5"></i>
+                    <h2 class="h5 fw-bold mb-0">Delivery Address</h2>
+                </div>
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="{{ form.full_name.id_for_label }}">Full Name</label>
+                        {{ form.full_name }}
+                        {% if form.full_name.errors %}<div class="text-danger small mt-1">{{ form.full_name.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold" for="{{ form.phone.id_for_label }}">Phone Number</label>
+                        {{ form.phone }}
+                        {% if form.phone.errors %}<div class="text-danger small mt-1">{{ form.phone.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold" for="{{ form.email.id_for_label }}">Email for Order Updates</label>
+                        {{ form.email }}
+                        {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold" for="{{ form.address.id_for_label }}">Street Address</label>
+                        {{ form.address }}
+                        {% if form.address.errors %}<div class="text-danger small mt-1">{{ form.address.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold" for="{{ form.city.id_for_label }}">City</label>
+                        {{ form.city }}
+                        {% if form.city.errors %}<div class="text-danger small mt-1">{{ form.city.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold" for="{{ form.state.id_for_label }}">State</label>
+                        {{ form.state }}
+                        {% if form.state.errors %}<div class="text-danger small mt-1">{{ form.state.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold" for="{{ form.postal_code.id_for_label }}">Postal Code</label>
+                        {{ form.postal_code }}
+                        {% if form.postal_code.errors %}<div class="text-danger small mt-1">{{ form.postal_code.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Payment method -->
+            <div class="surface-card p-4">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-wallet2 text-primary fs-5"></i>
+                    <h2 class="h5 fw-bold mb-0">Payment Method</h2>
+                </div>
+                <div class="d-flex flex-column gap-2">
+                    <label class="payment-option-card">
+                        <input type="radio" name="payment_method" value="cod" class="form-check-input m-0"
+                               {% if form.payment_method.value == 'cod' or not form.payment_method.value %}checked{% endif %}>
+                        <span class="payment-option-icon"><i class="bi bi-cash-stack"></i></span>
+                        <span class="flex-grow-1">
+                            <span class="d-block fw-bold small">Cash on Delivery</span>
+                            <span class="d-block text-muted" style="font-size: 0.78rem;">Pay when your order arrives at your doorstep</span>
+                        </span>
+                    </label>
+                    <label class="payment-option-card">
+                        <input type="radio" name="payment_method" value="upi" class="form-check-input m-0"
+                               {% if form.payment_method.value == 'upi' %}checked{% endif %}>
+                        <span class="payment-option-icon"><i class="bi bi-phone"></i></span>
+                        <span class="flex-grow-1">
+                            <span class="d-block fw-bold small">UPI</span>
+                            <span class="d-block text-muted" style="font-size: 0.78rem;">Google Pay, PhonePe, Paytm or any UPI app (demo)</span>
+                        </span>
+                    </label>
+                    <label class="payment-option-card">
+                        <input type="radio" name="payment_method" value="card" class="form-check-input m-0"
+                               {% if form.payment_method.value == 'card' %}checked{% endif %}>
+                        <span class="payment-option-icon"><i class="bi bi-credit-card-2-front"></i></span>
+                        <span class="flex-grow-1">
+                            <span class="d-block fw-bold small">Credit / Debit Card</span>
+                            <span class="d-block text-muted" style="font-size: 0.78rem;">Visa, Mastercard, RuPay (demo checkout)</span>
+                        </span>
+                    </label>
+                </div>
+                <p class="small text-muted mt-3 mb-0">
+                    <i class="bi bi-info-circle me-1"></i>Demo store: no real payment is charged when you place an order.
+                </p>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="surface-card p-4 summary-card">
+                <h2 class="h5 fw-bold mb-3">Order Summary</h2>
+                <div class="d-flex flex-column gap-3 mb-3">
+                    {% for item in items %}
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="cart-thumb cart-thumb-sm">
+                                {% if item.product.image %}
+                                    <img src="{{ item.product.image.url }}" alt="{{ item.product.name }}">
+                                {% else %}
+                                    <i class="bi {{ item.product.category.name|default:''|category_icon }} text-primary fs-5"></i>
+                                {% endif %}
+                            </div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="fw-semibold small text-truncate">{{ item.product.name }}</div>
+                                <div class="text-muted" style="font-size: 0.78rem;">
+                                    {{ item.product.price|inr }} &times; {{ item.quantity }}
+                                </div>
+                            </div>
+                            <div class="fw-bold small text-nowrap flex-shrink-0">{{ item.total_price|inr }}</div>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <hr>
+                <div class="d-flex justify-content-between mb-2 text-secondary small">
+                    <span>Subtotal</span>
+                    <span class="fw-semibold text-dark">{{ total|inr }}</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2 text-secondary small">
+                    <span>Delivery</span>
+                    <span class="text-success fw-semibold">Free</span>
+                </div>
+                <hr>
+                <div class="d-flex justify-content-between align-items-baseline mb-4">
+                    <span class="fw-bold fs-6">Order total</span>
+                    <span class="fw-bold fs-4 text-dark">{{ total|inr }}</span>
+                </div>
+
+                <button type="submit" class="btn btn-success w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2 mb-2">
+                    <i class="bi bi-check2-circle fs-5"></i> Place order
+                </button>
+                <a href="{% url 'cart' %}" class="btn btn-outline-secondary w-100 py-2">
+                    <i class="bi bi-arrow-left me-1"></i> Back to cart
+                </a>
+            </div>
+        </div>
+    </div>
+</form>
+{% endblock %}

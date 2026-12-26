@@ -284,3 +284,140 @@ class AccountAndCartTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.quantity, 2)
         self.assertContains(response, 'Only 3 Test product available')
+
+    def test_add_to_cart_post_with_quantity_and_safe_next_redirect(self):
+        self.client.force_login(self.user)
+        detail_url = reverse('product_detail', args=[self.product.id])
+
+        response = self.client.post(
+            reverse('add_to_cart', args=[self.product.id]),
+            {'quantity': '3', 'next': detail_url},
+            follow=True,
+        )
+
+        self.assertRedirects(response, detail_url)
+        item = Cart.objects.get(user=self.user, product=self.product)
+        self.assertEqual(item.quantity, 3)
+        self.assertContains(response, 'Added')
+        # Cart badge reflects live quantity
+        self.assertEqual(response.context['cart_item_count'], 3)
+
+    def test_add_to_cart_blocks_external_next_redirect(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse('add_to_cart', args=[self.product.id]),
+            {'quantity': '1', 'next': 'https://evil.example.com/'},
+        )
+        self.assertRedirects(response, reverse('home'))
+
+    def test_add_to_cart_rejects_invalid_quantity(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse('add_to_cart', args=[self.product.id]),
+            {'quantity': '0'},
+            follow=True,
+        )
+        self.assertContains(response, 'quantity of at least 1')
+        self.assertFalse(Cart.objects.filter(user=self.user).exists())
+
+    def test_clear_cart_removes_only_current_users_items(self):
+        other_user = User.objects.create_user(
+            username='other-shopper',
+            password='test-password-123',
+        )
+        Cart.objects.create(user=self.user, product=self.product, quantity=2)
+        Cart.objects.create(user=other_user, product=self.product, quantity=4)
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse('clear_cart'), follow=True)
+
+        self.assertRedirects(response, reverse('cart'))
+        self.assertFalse(Cart.objects.filter(user=self.user).exists())
+        self.assertTrue(Cart.objects.filter(user=other_user).exists())
+        self.assertContains(response, 'cleared')
+
+    def test_home_sorting_and_in_stock_filter(self):
+        cheap = Product.objects.create(name='Alpha', price=50, description='d', stock=5)
+        expensive = Product.objects.create(name='Gamma', price=900, description='d', stock=0)
+        # self.product is 'Test product', price=100, stock=10
+
+        asc = self.client.get(reverse('home'), {'sort': 'price_asc'})
+        self.assertEqual(list(asc.context['products']), [cheap, self.product, expensive])
+
+        desc = self.client.get(reverse('home'), {'sort': 'price_desc'})
+        self.assertEqual(list(desc.context['products']), [expensive, self.product, cheap])
+
+        in_stock = self.client.get(reverse('home'), {'in_stock': '1'})
+        self.assertNotIn(expensive, list(in_stock.context['products']))
+        self.assertIn(cheap, list(in_stock.context['products']))
+
+    def test_checkout_saves_shipping_and_payment_method(self):
+        Cart.objects.create(user=self.user, product=self.product, quantity=2)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse('checkout'),
+            {
+                'full_name': 'Asha Verma',
+                'email': 'asha@example.com',
+                'phone': '+91 9876543210',
+                'address': '42 MG Road',
+                'city': 'Bengaluru',
+                'state': 'Karnataka',
+                'postal_code': '560001',
+                'payment_method': 'upi',
+            },
+            follow=True,
+        )
+
+        self.assertRedirects(response, reverse('order_history'))
+        order = Order.objects.get(user=self.user)
+        self.assertEqual(order.full_name, 'Asha Verma')
+        self.assertEqual(order.payment_method, 'upi')
+        self.assertEqual(order.status, 'confirmed')
+        self.assertContains(response, 'Asha Verma')
+        self.assertContains(response, 'UPI')
+        self.assertContains(response, 'Confirmed')
+
+    def test_checkout_rejects_invalid_email(self):
+        Cart.objects.create(user=self.user, product=self.product, quantity=1)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse('checkout'),
+            {'email': 'not-an-email', 'payment_method': 'cod'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Order.objects.exists())
+        self.assertContains(response, 'Enter a valid email address')
+
+    def test_product_detail_shows_related_products_and_cart_qty(self):
+        category = Category.objects.create(name='Gadgets')
+        self.product.category = category
+        self.product.save()
+        sibling = Product.objects.create(
+            name='Sibling gadget',
+            price=250,
+            description='Related item',
+            category=category,
+            stock=5,
+        )
+        Cart.objects.create(user=self.user, product=self.product, quantity=2)
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('product_detail', args=[self.product.id]))
+
+        self.assertEqual(response.context['cart_qty'], 2)
+        self.assertEqual(response.context['max_addable'], 8)
+        self.assertIn(sibling, response.context['related_products'])
+
+    def test_inr_filter_formats_indian_grouping(self):
+        from decimal import Decimal
+        from store.templatetags.store_tags import inr
+
+        self.assertEqual(inr(0), '₹ 0')
+        self.assertEqual(inr(300), '₹ 300')
+        self.assertEqual(inr(Decimal('1499.50')), '₹ 1,499.50')
+        self.assertEqual(inr(134900), '₹ 1,34,900')
+        self.assertEqual(inr(12345678), '₹ 1,23,45,678')
